@@ -231,11 +231,21 @@ let placing=false;
 window.placeStructure=function(r,c,id){structs[r][c]=id||null;render();};
 window.setHighlight=function(r,c){hl=(r===null)?null:{row:r,col:c};render();};
 window.setPlacingMode=function(v){placing=v;if(!v){hl=null;render();}};
+window.setHLFromBody=function(bx,by){
+  var lp=i2c((bx-panX)/zoom,(by-panY)/zoom);
+  hl=(lp.row>=0&&lp.row<ROWS&&lp.col>=0&&lp.col<COLS)?{row:lp.row,col:lp.col}:null;
+  render();
+};
+window.dropFromBody=function(bx,by){
+  var lp=i2c((bx-panX)/zoom,(by-panY)/zoom);
+  if(lp.row>=0&&lp.row<ROWS&&lp.col>=0&&lp.col<COLS&&tiles[lp.row][lp.col]!=='water'&&tiles[lp.row][lp.col]!=='ice'&&structs[lp.row][lp.col]===null)
+    window.ReactNativeWebView.postMessage(JSON.stringify({type:'pickerDrop',row:lp.row,col:lp.col}));
+};
 </script></body></html>`;
 }
 
 const IsoGridCanvas = React.memo(React.forwardRef(function IsoGridCanvas(
-  { tileTypes, structures, onTileTap, onViewportChange, onGridDrop },
+  { tileTypes, structures, onTileTap, onViewportChange, onGridDrop, onPickerDrop },
   ref,
 ) {
   const webRef     = useRef(null);
@@ -267,6 +277,12 @@ const IsoGridCanvas = React.memo(React.forwardRef(function IsoGridCanvas(
     setPlacingMode: (v) => {
       webRef.current?.injectJavaScript(`window.setPlacingMode(${v});true;`);
     },
+    hlFromBodyPos: (bx, by) => {
+      webRef.current?.injectJavaScript(`window.setHLFromBody(${bx},${by});true;`);
+    },
+    dropFromBodyPos: (bx, by) => {
+      webRef.current?.injectJavaScript(`window.dropFromBody(${bx},${by});true;`);
+    },
     resize: () => {
       webRef.current?.injectJavaScript(
         `(function(){` +
@@ -284,9 +300,10 @@ const IsoGridCanvas = React.memo(React.forwardRef(function IsoGridCanvas(
       const msg = JSON.parse(e.nativeEvent.data);
       if (msg.type === 'tap') onTileTap?.(msg.row, msg.col);
       else if (msg.type === 'gridDrop') onGridDrop?.(msg.fromRow, msg.fromCol, msg.toRow, msg.toCol);
+      else if (msg.type === 'pickerDrop') onPickerDrop?.(msg.row, msg.col);
       else if (msg.type === 'viewport') onViewportChange?.(msg);
     } catch (_) {}
-  }, [onTileTap, onViewportChange, onGridDrop]);
+  }, [onTileTap, onViewportChange, onGridDrop, onPickerDrop]);
 
   return (
     <WebView
