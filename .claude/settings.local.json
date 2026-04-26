@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:opengameart.org)",
+      "Bash(curl *)",
+      "WebSearch",
+      "Bash(node gen-structure-pngs.js)",
+      "Bash(node *)",
+      "PowerShell(Get-ChildItem *)"
+    ]
+  }
+}
