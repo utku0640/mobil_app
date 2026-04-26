@@ -90,6 +90,7 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   const [draggingStructure, setDraggingStructure] = useState(null);
   const [pickedUpStructure, setPickedUp]          = useState(null);
   const pickedUpFromRef = useRef(null); // {row, col} of original position
+  const pendingDropStruct = useRef(null);
 
   const measureBody = useCallback(() => {
     bodyRef.current?.measureInWindow((x, y) => {
@@ -106,16 +107,7 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   // ── Grid highlight helper ─────────────────────────────────────────────────
   const updateHighlight = useCallback((pageX, pageY) => {
     const { x: bx, y: by } = bodyLayout.current;
-    const { panX, panY, zoom } = viewport.current;
-    const { col, row } = screenToGrid(pageX, pageY, bx, by, panX, panY, zoom);
-    const key = `${row},${col}`;
-    if (key === lastHlKey.current) return;
-    lastHlKey.current = key;
-    if (row >= 0 && row < ROWS && col >= 0 && col < COLS) {
-      gridCanvasRef.current?.setHighlight(row, col);
-    } else {
-      gridCanvasRef.current?.setHighlight(null, null);
-    }
+    gridCanvasRef.current?.hlFromBodyPos(pageX - bx, pageY - by);
   }, []);
 
   // ── Drag callbacks (passed to StructurePicker) ────────────────────────────
@@ -139,32 +131,15 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
 
   const handleDragEnd = useCallback((pageX, pageY) => {
     const structId = draggingIdRef.current;
-    let row = -1, col = -1;
-
-    // Primary: use the last highlighted tile tracked during drag
-    if (lastHlKey.current) {
-      const parts = lastHlKey.current.split(',');
-      row = parseInt(parts[0], 10);
-      col = parseInt(parts[1], 10);
-    }
-    // Fallback: recompute from screen coords
-    if ((row < 0 || row >= ROWS || col < 0 || col >= COLS) &&
-        (bodyLayout.current.x !== 0 || bodyLayout.current.y !== 0)) {
-      const { x: bx, y: by } = bodyLayout.current;
-      const { panX, panY, zoom } = viewport.current;
-      const res = screenToGrid(pageX, pageY, bx, by, panX, panY, zoom);
-      row = res.row; col = res.col;
-    }
-
-    if (structId && row >= 0 && row < ROWS && col >= 0 && col < COLS) {
-      placeTile(row, col, structId);
-    }
+    pendingDropStruct.current = structId;
+    draggingIdRef.current = null;
+    const { x: bx, y: by } = bodyLayout.current;
+    gridCanvasRef.current?.dropFromBodyPos(pageX - bx, pageY - by);
     gridCanvasRef.current?.setHighlight(null, null);
     lastHlKey.current = '';
-    draggingIdRef.current = null;
     setDraggingStructure(null);
     ghostPos.setValue({ x: -200, y: -200 });
-  }, [ghostPos, placeTile]);
+  }, [ghostPos]);
 
   // ── Tap-to-place / tap-to-move ────────────────────────────────────────────
   const handlePickerSelect = useCallback((structureId) => {
@@ -205,6 +180,13 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   const handleGridDrop = useCallback((fromRow, fromCol, toRow, toCol) => {
     moveStructure(fromRow, fromCol, toRow, toCol);
   }, [moveStructure]);
+
+  const handlePickerDrop = useCallback((row, col) => {
+    const structId = pendingDropStruct.current;
+    pendingDropStruct.current = null;
+    if (!structId) return;
+    placeTile(row, col, structId);
+  }, [placeTile]);
 
   const handleTileTap = useCallback((row, col) => {
     // Place a picked-up structure on the empty tile (free — already paid)
@@ -261,7 +243,7 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onShow={measureBody}>
       <View style={styles.overlay}>
 
         {/* Floating ghost image — positioned in full-screen overlay coordinates */}
@@ -315,6 +297,7 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
               onTileTap={handleTileTap}
               onGridDrop={handleGridDrop}
               onViewportChange={handleViewportChange}
+              onPickerDrop={handlePickerDrop}
             />
 
             {/* Drawer backdrop */}
