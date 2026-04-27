@@ -1,13 +1,13 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View, Image, Modal, TouchableOpacity, Text,
-  StyleSheet, Dimensions, ScrollView, Pressable,
+  StyleSheet, Dimensions, ScrollView, Pressable, Animated,
 } from 'react-native';
 
 const { width: W, height: H } = Dimensions.get('window');
 
 const TOOLBAR_H = 88;
-const MAP_H = H - TOOLBAR_H;
+const MAP_H = H;
 
 const STRUCTURES = [
   { id: 'oil_well',     name: 'Petrol Kuyusu',  image: require('../assets/structures/oil_well.png') },
@@ -48,6 +48,23 @@ const SLOT_SIZE = 34;
 export default function EarthDetail({ visible, onClose }) {
   const [selected, setSelected] = useState(null);
   const [placed, setPlaced] = useState({});
+  const [toolbarOpen, setToolbarOpen] = useState(false);
+  const toolbarAnim = useRef(new Animated.Value(TOOLBAR_H)).current;
+
+  const openToolbar = useCallback(() => {
+    setToolbarOpen(true);
+    Animated.spring(toolbarAnim, { toValue: 0, useNativeDriver: true, bounciness: 5 }).start();
+  }, [toolbarAnim]);
+
+  const closeToolbar = useCallback(() => {
+    Animated.timing(toolbarAnim, { toValue: TOOLBAR_H, duration: 180, useNativeDriver: true })
+      .start(() => setToolbarOpen(false));
+  }, [toolbarAnim]);
+
+  const toggleToolbar = useCallback(
+    () => (toolbarOpen ? closeToolbar() : openToolbar()),
+    [toolbarOpen, openToolbar, closeToolbar],
+  );
 
   const handleSlotPress = useCallback((slotId) => {
     if (selected) {
@@ -76,7 +93,7 @@ export default function EarthDetail({ visible, onClose }) {
     <Modal visible={visible} animationType="fade" statusBarTranslucent>
       <View style={styles.container}>
 
-        {/* Harita arka planı */}
+        {/* Harita arka planı — tam ekran */}
         <Image
           source={require('../assets/dünya_harita.png')}
           style={styles.map}
@@ -119,8 +136,20 @@ export default function EarthDetail({ visible, onClose }) {
           <Text style={styles.closeTxt}>✕</Text>
         </TouchableOpacity>
 
-        {/* Alt araç çubuğu */}
-        <View style={styles.toolbar}>
+        {/* Yapı Seç toggle butonu */}
+        <TouchableOpacity
+          style={[styles.fabBtn, toolbarOpen && styles.fabBtnActive]}
+          onPress={toggleToolbar}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Text style={styles.fabTxt}>🏗</Text>
+        </TouchableOpacity>
+
+        {/* Kaydırmalı yapı seçici panel */}
+        <Animated.View
+          style={[styles.toolbar, { transform: [{ translateY: toolbarAnim }] }]}
+          pointerEvents={toolbarOpen ? 'box-none' : 'none'}
+        >
           <Text style={styles.toolbarLabel}>Yapı Seç</Text>
           <ScrollView
             horizontal
@@ -152,7 +181,7 @@ export default function EarthDetail({ visible, onClose }) {
               <Text style={styles.cancelTxt}>İptal</Text>
             </TouchableOpacity>
           )}
-        </View>
+        </Animated.View>
 
       </View>
     </Modal>
@@ -167,14 +196,14 @@ const styles = StyleSheet.create({
   map: {
     position: 'absolute',
     width: W,
-    height: MAP_H,
+    height: H,
     top: 0,
     left: 0,
   },
   mapOverlay: {
     position: 'absolute',
     width: W,
-    height: MAP_H,
+    height: H,
     top: 0,
     left: 0,
     backgroundColor: 'rgba(0,10,30,0.18)',
@@ -227,19 +256,44 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
+  fabBtn: {
+    position: 'absolute',
+    bottom: 16,
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(2,8,22,0.88)',
+    borderWidth: 1.5,
+    borderColor: '#00ffcc55',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#00ffcc',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 8,
+    zIndex: 30,
+  },
+  fabBtnActive: {
+    borderColor: '#00ffcc',
+    backgroundColor: 'rgba(0,255,200,0.15)',
+    shadowOpacity: 0.6,
+  },
+  fabTxt: { fontSize: 20 },
   toolbar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
     height: TOOLBAR_H,
-    backgroundColor: 'rgba(2,8,22,0.88)',
+    backgroundColor: 'rgba(2,8,22,0.92)',
     borderTopWidth: 1,
     borderTopColor: '#00ffcc33',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
     gap: 10,
+    zIndex: 20,
   },
   toolbarLabel: {
     color: '#00ffcc',

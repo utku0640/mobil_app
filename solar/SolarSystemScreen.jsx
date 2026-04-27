@@ -10,6 +10,7 @@ import Svg, {
 import { ORES } from '../ores/oreData';
 import PlanetDetail from '../planet/PlanetDetail';
 import EarthDetail from '../planet/EarthDetail';
+import MarsDetail from '../planet/MarsDetail';
 
 const { width: W, height: H } = Dimensions.get('window');
 
@@ -437,7 +438,13 @@ export default function SolarSystemScreen({ visible, onClose, amounts }) {
             onClose={handleClosePlanet}
           />
         )}
-        {selectedPlanet && selectedPlanet.id !== 'earth' && (
+        {selectedPlanet && selectedPlanet.id === 'mars' && (
+          <MarsDetail
+            visible={true}
+            onClose={handleClosePlanet}
+          />
+        )}
+        {selectedPlanet && selectedPlanet.id !== 'earth' && selectedPlanet.id !== 'mars' && (
           <PlanetDetail
             planet={selectedPlanet}
             amounts={amounts}
