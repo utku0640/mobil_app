@@ -8,9 +8,8 @@ import IsoGridCanvas from './village/IsoGridCanvas';
 import StructurePicker from './village/StructurePicker';
 import STRUCTURE_ASSETS from './village/structureAssets';
 import { STRUCTURE_LABELS } from './village/tileData';
-import { OFFSET_X, OFFSET_Y, HW, HH, ROWS, COLS } from './village/isoUtils';
 
-const DRAWER_W = 148;
+const PICKER_W = 164;
 
 // ── Tech grid background ──────────────────────────────────────────────────────
 const TechBackground = React.memo(() => (
@@ -43,68 +42,53 @@ const TechBackground = React.memo(() => (
   </Svg>
 ));
 
-// Convert screen coords → grid (col, row) given current WebView viewport
-function screenToGrid(pageX, pageY, bodyX, bodyY, panX, panY, zoom) {
-  const canvasX = (pageX - bodyX - panX) / zoom;
-  const canvasY = (pageY - bodyY - panY) / zoom;
-  const ix = canvasX - OFFSET_X;
-  const iy = canvasY - OFFSET_Y - HH;
-  const a  = ix / HW;
-  const b  = iy / HH;
-  return {
-    col: Math.round((a + b) / 2),
-    row: Math.round((b - a) / 2),
-  };
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function VillageScreen({ visible, onClose, amounts, grid }) {
   const { tileTypes, structures, placeTile, placeFree, removeStructure, moveStructure, structureCounts } = grid;
 
-  // ── Drawer ────────────────────────────────────────────────────────────────
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  // ── Picker panel ──────────────────────────────────────────────────────────
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedStructure, setSelected] = useState(null);
-  const slideAnim = useRef(new Animated.Value(DRAWER_W)).current;
+  const pickerAnim = useRef(new Animated.Value(PICKER_W)).current;
 
-  const openDrawer = useCallback(() => {
-    setDrawerOpen(true);
-    Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, bounciness: 5 }).start();
-  }, [slideAnim]);
+  const openPicker = useCallback(() => {
+    setPickerOpen(true);
+    Animated.spring(pickerAnim, { toValue: 0, useNativeDriver: true, bounciness: 5 }).start();
+  }, [pickerAnim]);
 
-  const closeDrawer = useCallback(() => {
-    Animated.timing(slideAnim, { toValue: DRAWER_W, duration: 180, useNativeDriver: true })
-      .start(() => setDrawerOpen(false));
-  }, [slideAnim]);
+  const closePicker = useCallback(() => {
+    Animated.timing(pickerAnim, { toValue: PICKER_W, duration: 180, useNativeDriver: true })
+      .start(() => setPickerOpen(false));
+  }, [pickerAnim]);
 
-  const toggleDrawer = useCallback(() => (drawerOpen ? closeDrawer() : openDrawer()), [drawerOpen, openDrawer, closeDrawer]);
+  const togglePicker = useCallback(() => (pickerOpen ? closePicker() : openPicker()), [pickerOpen, openPicker, closePicker]);
 
   // ── Drag state ────────────────────────────────────────────────────────────
-  const gridCanvasRef  = useRef(null);
-  const bodyRef        = useRef(null);
-  const bodyLayout     = useRef({ x: 0, y: 0 });
-  const viewport       = useRef({ panX: 0, panY: 0, zoom: 1 });
-  const draggingIdRef  = useRef(null);
-  const lastHlKey      = useRef('');
-  const ghostPos       = useRef(new Animated.ValueXY({ x: -200, y: -200 })).current;
+  const gridCanvasRef   = useRef(null);
+  const bodyRef         = useRef(null);
+  const bodyLayout      = useRef({ x: 0, y: 0 });
+  const draggingIdRef   = useRef(null);
+  const lastHlKey       = useRef('');
+  const ghostPos        = useRef(new Animated.ValueXY({ x: -200, y: -200 })).current;
   const [draggingStructure, setDraggingStructure] = useState(null);
   const [pickedUpStructure, setPickedUp]          = useState(null);
-  const pickedUpFromRef = useRef(null); // {row, col} of original position
+  const pickedUpFromRef  = useRef(null);
   const pendingDropStruct = useRef(null);
 
   const measureBody = useCallback(() => {
     bodyRef.current?.measureInWindow((x, y) => {
-      if (x !== 0 || y !== 0) bodyLayout.current = { x, y };
+      bodyLayout.current = { x, y };
     });
   }, []);
 
   const handleBodyLayout = useCallback(() => { measureBody(); }, [measureBody]);
 
   const handleViewportChange = useCallback(({ panX, panY, zoom }) => {
-    viewport.current = { panX, panY, zoom };
+    // kept for future use; WebView manages its own accurate state
   }, []);
 
-  // ── Grid highlight helper ─────────────────────────────────────────────────
+  // ── Grid highlight — delegate to WebView ──────────────────────────────────
   const updateHighlight = useCallback((pageX, pageY) => {
     const { x: bx, y: by } = bodyLayout.current;
     gridCanvasRef.current?.hlFromBodyPos(pageX - bx, pageY - by);
@@ -112,7 +96,6 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
 
   // ── Drag callbacks (passed to StructurePicker) ────────────────────────────
   const handleDragStart = useCallback((structureId, pageX, pageY) => {
-    // Return any picked-up structure to its original spot before starting a new drag
     if (pickedUpStructure && pickedUpFromRef.current) {
       placeFree(pickedUpFromRef.current.row, pickedUpFromRef.current.col, pickedUpStructure);
       pickedUpFromRef.current = null;
@@ -121,8 +104,8 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
     draggingIdRef.current = structureId;
     setDraggingStructure(structureId);
     ghostPos.setValue({ x: pageX - 25, y: pageY - 50 });
-    closeDrawer();
-  }, [ghostPos, closeDrawer, pickedUpStructure, placeFree]);
+    closePicker();
+  }, [ghostPos, closePicker, pickedUpStructure, placeFree]);
 
   const handleDragMove = useCallback((pageX, pageY) => {
     ghostPos.setValue({ x: pageX - 25, y: pageY - 50 });
@@ -143,18 +126,16 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
 
   // ── Tap-to-place / tap-to-move ────────────────────────────────────────────
   const handlePickerSelect = useCallback((structureId) => {
-    // Cancel any in-progress move
     if (pickedUpStructure && pickedUpFromRef.current) {
       placeFree(pickedUpFromRef.current.row, pickedUpFromRef.current.col, pickedUpStructure);
       pickedUpFromRef.current = null;
       setPickedUp(null);
     }
     setSelected(structureId);
-    closeDrawer();
-  }, [closeDrawer, pickedUpStructure, placeFree]);
+    closePicker();
+  }, [closePicker, pickedUpStructure, placeFree]);
 
   const handleCancel = useCallback(() => {
-    // Put structure back if it was picked up from the grid
     if (pickedUpStructure && pickedUpFromRef.current) {
       placeFree(pickedUpFromRef.current.row, pickedUpFromRef.current.col, pickedUpStructure);
       pickedUpFromRef.current = null;
@@ -162,20 +143,6 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
     setSelected(null);
     setPickedUp(null);
   }, [pickedUpStructure, placeFree]);
-
-  // Long press on a placed structure → pick it up for moving
-  const handleTileLongPress = useCallback((row, col) => {
-    const existing = structures[row][col];
-    if (!existing) return;
-    // Return any currently held picked-up structure to its original spot
-    if (pickedUpStructure && pickedUpFromRef.current) {
-      placeFree(pickedUpFromRef.current.row, pickedUpFromRef.current.col, pickedUpStructure);
-    }
-    removeStructure(row, col);
-    setPickedUp(existing);
-    setSelected(null);
-    pickedUpFromRef.current = { row, col };
-  }, [structures, pickedUpStructure, placeFree, removeStructure]);
 
   const handleGridDrop = useCallback((fromRow, fromCol, toRow, toCol) => {
     moveStructure(fromRow, fromCol, toRow, toCol);
@@ -189,16 +156,11 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   }, [placeTile]);
 
   const handleTileTap = useCallback((row, col) => {
-    // Place a picked-up structure on the empty tile (free — already paid)
     if (pickedUpStructure) {
       const ok = placeFree(row, col, pickedUpStructure);
-      if (ok) {
-        setPickedUp(null);
-        pickedUpFromRef.current = null;
-      }
+      if (ok) { setPickedUp(null); pickedUpFromRef.current = null; }
       return;
     }
-    // Place a newly bought structure from the picker
     if (!selectedStructure) return;
     const ok = placeTile(row, col, selectedStructure);
     if (ok) setSelected(null);
@@ -207,8 +169,8 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   // ── Reset on close ────────────────────────────────────────────────────────
   useEffect(() => {
     if (!visible) {
-      slideAnim.setValue(DRAWER_W);
-      setDrawerOpen(false);
+      pickerAnim.setValue(PICKER_W);
+      setPickerOpen(false);
       setSelected(null);
       setDraggingStructure(null);
       setPickedUp(null);
@@ -221,21 +183,16 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
 
   useEffect(() => {
     if (!visible) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     return () => sub.remove();
   }, [visible, onClose]);
 
-  // Re-measure body position after modal fade-in animation
   useEffect(() => {
     if (!visible) return;
     const t = setTimeout(measureBody, 200);
     return () => clearTimeout(t);
   }, [visible, measureBody]);
 
-  // Tell WebView to show hover highlight when placing/moving a structure
   useEffect(() => {
     const placing = !!(selectedStructure || pickedUpStructure);
     gridCanvasRef.current?.setPlacingMode(placing);
@@ -244,9 +201,91 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onShow={measureBody}>
-      <View style={styles.overlay}>
+      <View style={styles.root}>
+        <TechBackground />
 
-        {/* Floating ghost image — positioned in full-screen overlay coordinates */}
+        {/* IsoGrid — covers entire screen */}
+        <View ref={bodyRef} style={StyleSheet.absoluteFill} onLayout={handleBodyLayout}>
+          <IsoGridCanvas
+            ref={gridCanvasRef}
+            tileTypes={tileTypes}
+            structures={structures}
+            onTileTap={handleTileTap}
+            onGridDrop={handleGridDrop}
+            onViewportChange={handleViewportChange}
+            onPickerDrop={handlePickerDrop}
+          />
+        </View>
+
+        {/* Selection bar (tap-to-place indicator) */}
+        {(selectedStructure || pickedUpStructure) && !draggingStructure && (
+          <View style={[styles.selectionBar, pickedUpStructure && styles.selectionBarMove]}>
+            <Image
+              source={STRUCTURE_ASSETS[pickedUpStructure || selectedStructure]}
+              style={styles.selectionImg}
+              resizeMode="contain"
+            />
+            <Text style={styles.selectionTxt}>
+              {STRUCTURE_LABELS[pickedUpStructure || selectedStructure]}
+            </Text>
+            <Text style={styles.selectionHint}>
+              {pickedUpStructure ? '— Yeni kareye dokun' : '— Kareye dokun'}
+            </Text>
+            <TouchableOpacity onPress={handleCancel} style={styles.cancelBtn}>
+              <Text style={styles.cancelTxt}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Top bar overlay */}
+        <View style={styles.topBar} pointerEvents="box-none">
+          <View pointerEvents="none">
+            <Text style={styles.titleSub}>SETTLEMENT · CLASS-IV</Text>
+            <Text style={styles.title}>NOVA BASE</Text>
+          </View>
+          <View style={styles.topRight}>
+            <TouchableOpacity
+              onPress={togglePicker}
+              style={[styles.iconBtn, pickerOpen && styles.iconBtnActive]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.iconBtnTxt}>⚙</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.iconBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={[styles.iconBtnTxt, { fontSize: 11, color: '#3a7799' }]}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Picker backdrop — dismisses panel on outside tap */}
+        {pickerOpen && (
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={closePicker}
+          />
+        )}
+
+        {/* Slide-in structure picker panel */}
+        <Animated.View
+          style={[styles.pickerPanel, { transform: [{ translateX: pickerAnim }] }]}
+          pointerEvents={pickerOpen ? 'box-none' : 'none'}
+        >
+          <StructurePicker
+            onSelect={handlePickerSelect}
+            amounts={amounts}
+            structureCounts={structureCounts}
+            onDragStart={handleDragStart}
+            onDragMove={handleDragMove}
+            onDragEnd={handleDragEnd}
+          />
+        </Animated.View>
+
+        {/* Drag ghost image — must be last (highest layer) */}
         {draggingStructure && (
           <Animated.Image
             source={STRUCTURE_ASSETS[draggingStructure]}
@@ -255,156 +294,54 @@ export default function VillageScreen({ visible, onClose, amounts, grid }) {
             pointerEvents="none"
           />
         )}
-
-        <View style={styles.modal}>
-          <TechBackground />
-
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <View style={styles.accentBar} />
-              <View>
-                <Text style={styles.titleSub}>SETTLEMENT · CLASS-IV</Text>
-                <Text style={styles.title}>NOVA BASE</Text>
-              </View>
-            </View>
-            <View style={styles.headerRight}>
-              <TouchableOpacity
-                onPress={toggleDrawer}
-                style={[styles.iconBtn, drawerOpen && styles.iconBtnActive]}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.iconBtnTxt}>⚙</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={onClose}
-                style={styles.iconBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={[styles.iconBtnTxt, { fontSize: 11, color: '#3a7799' }]}>✕</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Body */}
-          <View ref={bodyRef} style={styles.body} onLayout={handleBodyLayout}>
-            <IsoGridCanvas
-              ref={gridCanvasRef}
-              tileTypes={tileTypes}
-              structures={structures}
-              onTileTap={handleTileTap}
-              onGridDrop={handleGridDrop}
-              onViewportChange={handleViewportChange}
-              onPickerDrop={handlePickerDrop}
-            />
-
-            {/* Drawer backdrop */}
-            {drawerOpen && (
-              <TouchableOpacity
-                style={StyleSheet.absoluteFill}
-                activeOpacity={1}
-                onPress={closeDrawer}
-              />
-            )}
-
-            {/* Slide-in structure picker */}
-            <Animated.View
-              style={[styles.drawer, { transform: [{ translateX: slideAnim }] }]}
-              pointerEvents={drawerOpen ? 'box-none' : 'none'}
-            >
-              <StructurePicker
-                onSelect={handlePickerSelect}
-                amounts={amounts}
-                structureCounts={structureCounts}
-                onDragStart={handleDragStart}
-                onDragMove={handleDragMove}
-                onDragEnd={handleDragEnd}
-              />
-            </Animated.View>
-
-            {/* Tap-to-place / tap-to-move indicator */}
-            {(selectedStructure || pickedUpStructure) && !draggingStructure && (
-              <View style={[styles.selectionBar, pickedUpStructure && styles.selectionBarMove]}>
-                <Image
-                  source={STRUCTURE_ASSETS[pickedUpStructure || selectedStructure]}
-                  style={styles.selectionImg}
-                  resizeMode="contain"
-                />
-                <Text style={styles.selectionTxt}>
-                  {STRUCTURE_LABELS[pickedUpStructure || selectedStructure]}
-                </Text>
-                <Text style={styles.selectionHint}>
-                  {pickedUpStructure ? '— Yeni kareye dokun' : '— Kareye dokun'}
-                </Text>
-                <TouchableOpacity onPress={handleCancel} style={styles.cancelBtn}>
-                  <Text style={styles.cancelTxt}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-
-        </View>
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  root: {
     flex: 1,
-    backgroundColor: 'rgba(0,2,10,0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modal: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#0033aa55',
-    shadowColor: '#0055ff',
-    shadowOpacity: 0.5,
-    shadowRadius: 30,
-    elevation: 30,
-    width: '98%',
-    height: '94%',
-    overflow: 'hidden',
     backgroundColor: '#010c1e',
   },
 
-  // Header
-  header: {
+  // Top overlay bar
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  titleRow:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  accentBar: { width: 3, height: 28, borderRadius: 2, backgroundColor: '#0077ff', shadowColor: '#0099ff', shadowOpacity: 1, shadowRadius: 8, elevation: 4 },
+  topRight:  { flexDirection: 'row', alignItems: 'center', gap: 6 },
   titleSub:  { color: '#1a4d6e', fontSize: 8, letterSpacing: 2.5, fontWeight: '600', marginBottom: 1 },
   title:     { color: '#00c6ff', fontSize: 13, fontWeight: '800', letterSpacing: 4, textShadowColor: '#0088ff', textShadowRadius: 8 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   iconBtn: {
-    width: 26, height: 26, borderRadius: 6, borderWidth: 1,
+    width: 28, height: 28, borderRadius: 7, borderWidth: 1,
     borderColor: '#0044aa44', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(4,15,36,0.7)',
+    backgroundColor: 'rgba(4,15,36,0.82)',
   },
-  iconBtnActive: { borderColor: '#0088ff', backgroundColor: 'rgba(7,30,58,0.9)', shadowColor: '#0088ff', shadowOpacity: 0.7, shadowRadius: 6, elevation: 4 },
+  iconBtnActive: {
+    borderColor: '#0088ff',
+    backgroundColor: 'rgba(7,30,58,0.95)',
+    shadowColor: '#0088ff', shadowOpacity: 0.7, shadowRadius: 6, elevation: 4,
+  },
   iconBtnTxt: { fontSize: 13, color: '#1e5577' },
-  divider: { height: 1, backgroundColor: '#0033aa33' },
-  body: { flex: 1, position: 'relative' },
 
-  // Drawer
-  drawer: {
+  // Slide-in picker panel
+  pickerPanel: {
     position: 'absolute', top: 0, bottom: 0, right: 0,
-    width: DRAWER_W,
-    backgroundColor: 'rgba(2,10,28,0.96)',
+    width: PICKER_W,
+    backgroundColor: 'rgba(2,10,28,0.97)',
     borderLeftWidth: 1, borderLeftColor: '#0044ff33',
-    shadowColor: '#001166', shadowOpacity: 0.9, shadowRadius: 14, elevation: 12,
+    shadowColor: '#001166', shadowOpacity: 0.9, shadowRadius: 14, elevation: 14,
   },
 
-  // Selection bar (tap-to-place fallback)
+  // Selection bar
   selectionBar: {
     position: 'absolute',
     bottom: 14,
@@ -414,7 +351,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(0,8,24,0.90)',
+    backgroundColor: 'rgba(0,8,24,0.92)',
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#00ffcc55',
@@ -441,7 +378,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 50,
     height: 50,
-    zIndex: 9999,
     opacity: 0.88,
     borderRadius: 8,
   },
